@@ -10,6 +10,7 @@ To sync, ask Claude: "sync GitHub". Claude exports the page's articles, runs the
 
 ## Supervision log
 
-- [`supervision/Supervision_Log.md`](supervision/Supervision_Log.md): every supervision meeting with its date, the supervisor's comments, my corrections and their status (To do → In progress → Done → Verified).
-- To add a meeting, ask Claude: "Add a supervision meeting on <date>: <comments>". It updates the log and pushes it. You can also edit the file on GitHub using the template at the bottom of the file.
-- Supervisors can follow along by opening the file on GitHub, or by being added as collaborators (repository Settings → Collaborators) and watching the repository.
+- [`supervision/Supervision_Log.xlsx`](supervision/Supervision_Log.xlsx): one Excel tab per supervision meeting (M1, M2, …) listing each supervisor comment with its time in the recording, the chapter/section, my correction and its status (To do → In progress → Done → Verified). The **Summary** tab lists all meetings with progress totals; **How to use** explains the steps.
+- **From a video recording:** make a transcript (Word for the web → Transcribe, or Clipchamp auto captions on Windows 11, or an unlisted YouTube upload), then ask Claude: "Add a supervision meeting on <date> from this transcript". Claude extracts the comments and adds the tab with `tools/add-meeting.ps1`, then pushes it. Check the extracted comments against the recording.
+- **Recording corrections:** fill in "My correction" and Status in the meeting tab, or tell Claude, e.g. "Meeting 2, comment 4 is done: added Table 3.2 on page 61".
+- Supervisors can download the latest file from this branch, or be added as collaborators (repository Settings → Collaborators) and watch the repository for updates.
