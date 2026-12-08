@@ -1,6 +1,6 @@
 # PHD
 
-**Website:** https://sharifahmanaf91-gif.github.io/PHD/ (supervision log and literature matrix, read live from the Excel files).
+**Website:** https://sharifah-phd.netlify.app/ (also https://sharifahmanaf91-gif.github.io/PHD/) (supervision log and literature matrix, read live from the Excel files).
 
 ## Literature Review Matrix: Masterlist Database
 
