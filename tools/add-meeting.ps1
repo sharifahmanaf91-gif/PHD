@@ -70,22 +70,40 @@ try {
     $r++
   }
 
-  # Summary row: first empty row from 13 (clear the "No meetings yet" placeholder first)
+  # Put all meeting tabs in date order (oldest = M1), renumber them, and rebuild the Summary list.
+  # Corrections already typed into the tabs are kept; only tab names, titles and Summary rows change.
   if ("$($sum.Range('A13').Text)" -like 'No meetings yet*') { $sum.Range('A13').ClearContents() | Out-Null; $sum.Range('A13').Font.Italic = $false; $sum.Range('A13').Font.Color = 0 }
-  $row = 13; while ("$($sum.Cells.Item($row, 2).Formula)" -ne '') { $row++ }
-  $q = "'" + $name.Replace("'", "''") + "'"
-  $sum.Cells.Item($row, 1).Formula = "$n"
-  $sum.Cells.Item($row, 2).Formula = "=HYPERLINK(`"#$q!A1`",`"$name`")"
-  $sum.Cells.Item($row, 3).Formula = "=$q!C3"
-  $sum.Cells.Item($row, 4).Formula = "=IF($q!C4=`"`",`"`",$q!C4)"
-  $sum.Cells.Item($row, 5).Formula = "=IF($q!C6=`"`",`"`",$q!C6)"
-  $sum.Cells.Item($row, 6).Formula = "=$q!K3"
-  $sum.Cells.Item($row, 7).Formula = "=$q!K4"
-  $sum.Cells.Item($row, 8).Formula = "=$q!K5"
-  $sum.Cells.Item($row, 9).Formula = "=IF($q!C8=`"`",`"`",$q!C8)"
-  $sum.Cells.Item($row, 10).Formula = "=IF(F$row=0,`"`",G$row/F$row)"
-  $sum.Cells.Item($row, 2).Font.Color = 12611584; $sum.Cells.Item($row, 2).Font.Underline = 2
-  $sum.Range("A${row}:J$row").VerticalAlignment = -4160
+  $meet = @(); foreach ($s in $wb.Worksheets) { if ($s.Name -match '^M(\d+) ') { $meet += [pscustomobject]@{ Sheet = $s; Date = [double]$s.Range('C3').Value2; Num = [int]$Matches[1] } } }
+  $meet = @($meet | Sort-Object Date, Num)
+  $i = 0; foreach ($x in $meet) { $i++; $x.Sheet.Name = "tmp_sort_$i" }   # avoid name clashes while renaming
+  $i = 0
+  foreach ($x in $meet) {
+    $i++
+    $x.Sheet.Move($tpl)                                   # each goes just before Template, so tabs end in date order
+    $dd = [datetime]::FromOADate($x.Date)
+    $x.Sheet.Name = "M$i " + $dd.ToString('d MMM yyyy', [Globalization.CultureInfo]::InvariantCulture)
+    $x.Sheet.Range('A1').Value2 = "SUPERVISION MEETING $i"
+  }
+  $last = 13; while ("$($sum.Cells.Item($last, 2).Formula)" -ne '') { $last++ }
+  if ($last -gt 13) { $sum.Range("A13:J$($last - 1)").ClearContents() | Out-Null }
+  $row = 12; $i = 0
+  foreach ($x in $meet) {
+    $i++; $row++; $nm = $x.Sheet.Name
+    $q = "'" + $nm.Replace("'", "''") + "'"
+    $sum.Cells.Item($row, 1).Formula = "$i"
+    $sum.Cells.Item($row, 2).Formula = "=HYPERLINK(`"#$q!A1`",`"$nm`")"
+    $sum.Cells.Item($row, 3).Formula = "=$q!C3"
+    $sum.Cells.Item($row, 4).Formula = "=IF($q!C4=`"`",`"`",$q!C4)"
+    $sum.Cells.Item($row, 5).Formula = "=IF($q!C6=`"`",`"`",$q!C6)"
+    $sum.Cells.Item($row, 6).Formula = "=$q!K3"
+    $sum.Cells.Item($row, 7).Formula = "=$q!K4"
+    $sum.Cells.Item($row, 8).Formula = "=$q!K5"
+    $sum.Cells.Item($row, 9).Formula = "=IF($q!C8=`"`",`"`",$q!C8)"
+    $sum.Cells.Item($row, 10).Formula = "=IF(F$row=0,`"`",G$row/F$row)"
+    $sum.Cells.Item($row, 2).Font.Color = 12611584; $sum.Cells.Item($row, 2).Font.Underline = 2
+    $sum.Range("A${row}:J$row").VerticalAlignment = -4160
+  }
+  $name = $ws.Name
 
   $sum.Activate(); $sum.Range('A1').Select() | Out-Null
   $wb.Save(); $wb.Close($false)
