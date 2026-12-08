@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhD – Supervision log & Literature matrix</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root { --teal:#1f4e79; --teal2:#2e75b6; --bg:#f5f7fa; --line:#dde3ea; --muted:#5b6670; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; background:var(--bg); color:#1d2730; font-size:15px; }
+  header { background:var(--teal); color:#fff; padding:18px 24px 0; }
+  header h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0 0 14px; opacity:.85; font-size:13px; }
+  nav button { background:none; border:0; color:#cfe0f1; font:inherit; font-weight:600; padding:10px 16px; cursor:pointer; border-bottom:3px solid transparent; }
+  nav button.on { color:#fff; border-bottom-color:#9fd3ff; }
+  main { max-width:1200px; margin:0 auto; padding:20px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px; }
+  .kpi { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .kpi b { display:block; font-size:24px; color:var(--teal); }
+  .kpi span { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:18px; overflow-x:auto; }
+  h2 { font-size:17px; margin:0 0 12px; color:var(--teal); }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { background:#eef3f8; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#34495e; white-space:nowrap; }
+  tr.click { cursor:pointer; } tr.click:hover td { background:#f0f6fc; }
+  .meet-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .meet-tabs button { border:1px solid var(--line); background:#fff; border-radius:20px; padding:6px 14px; font:inherit; cursor:pointer; }
+  .meet-tabs button.on { background:var(--teal2); color:#fff; border-color:var(--teal2); }
+  dl { display:grid; grid-template-columns:200px 1fr; gap:6px 14px; margin:0; }
+  dt { color:var(--muted); font-weight:600; } dd { margin:0; white-space:pre-wrap; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:12px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .s-todo { background:#fde2e1; color:#9b1c1c; } .s-prog { background:#fff1c2; color:#7a5a00; }
+  .s-done { background:#d7f1dd; color:#1c6b31; } .s-ver { background:#d4e6fb; color:#18487a; }
+  .bar { height:8px; background:#e4e9ef; border-radius:4px; overflow:hidden; min-width:80px; }
+  .bar i { display:block; height:100%; background:#3a9d5d; }
+  .muted { color:var(--muted); font-size:13px; }
+  .filters { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .filters input, .filters select { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; }
+  a { color:var(--teal2); }
+  .err { background:#fde2e1; color:#9b1c1c; padding:12px; border-radius:8px; }
+  @media (max-width:640px) { dl { grid-template-columns:1fr; } main { padding:12px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>PhD workspace</h1>
+  <p>Read live from the Excel files in this repository. To change anything, edit the Excel files.</p>
+  <nav><button data-v="sv" class="on">Supervision log</button><button data-v="lit">Literature matrix</button></nav>
+</header>
+<main>
+  <section id="sv"><p class="muted">Loading…</p></section>
+  <section id="lit" hidden><p class="muted">Loading…</p></section>
+</main>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pill = s => { const k = {'To do':'s-todo','In progress':'s-prog','Done':'s-done','Verified':'s-ver'}[s]; return s ? `<span class="pill ${k||''}">${esc(s)}</span>` : ''; };
+const bar = p => { const n = parseFloat(p) || 0; return `<div class="bar" title="${esc(p)}"><i style="width:${Math.min(100,n)}%"></i></div> <span class="muted">${esc(p||'0%')}</span>`; };
+async function load(path) {
+  const r = await fetch(path + '?t=' + Date.now(), { cache:'no-store' });
+  if (!r.ok) throw new Error(path + ' could not be loaded (' + r.status + ')');
+  return XLSX.read(await r.arrayBuffer(), { type:'array' });
+}
+const rows = ws => XLSX.utils.sheet_to_json(ws, { header:1, raw:false, defval:'' });
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.getElementById('sv').hidden = b.dataset.v !== 'sv';
+  document.getElementById('lit').hidden = b.dataset.v !== 'lit';
+});
+
+/* ---------- Supervision log ---------- */
+(async () => {
+  const el = document.getElementById('sv');
+  try {
+    const wb = await load('supervision/Supervision_Log.xlsx');
+    const meetings = wb.SheetNames.filter(n => /^M\d+ /.test(n)).map(n => {
+      const r = rows(wb.Sheets[n]); const v = (row, col) => (r[row-1] || [])[col] || '';
+      const comments = [];
+      for (let i = 13; i <= 112; i++) { const c = r[i-1] || []; if (c[2]) comments.push(c); }
+      return { name:n, date:v(3,2), mode:v(4,2), sup:v(5,2), ch:v(6,2), rec:v(7,2), next:v(8,2), due:v(9,2), summary:v(10,2),
+               total:v(3,10), done:v(4,10), ver:v(5,10), pct:v(6,10), comments };
+    });
+    const sum = rows(wb.Sheets['Summary']);
+    const k = (sum[9] || []);
+    const all = meetings.flatMap(m => m.comments);
+    const nDone = all.filter(c => c[5] === 'Done' || c[5] === 'Verified').length;
+    const nVer = all.filter(c => c[5] === 'Verified').length;
+    const pct = all.length ? Math.round(nDone / all.length * 100) + '%' : '0%';
+    const next = [...meetings].reverse().find(m => m.next)?.next || 'Not set';
+    let html = `<div class="kpis">
+      <div class="kpi"><b>${meetings.length}</b><span>Meetings</span></div>
+      <div class="kpi"><b>${all.length}</b><span>Comments</span></div>
+      <div class="kpi"><b>${nDone}</b><span>Done</span></div>
+      <div class="kpi"><b>${nVer}</b><span>Verified by SV</span></div>
+      <div class="kpi"><b>${pct}</b><span>Progress</span></div>
+      <div class="kpi"><b style="font-size:17px">${esc(next)}</b><span>Next meeting</span></div></div>`;
+    html += `<div class="card"><h2>All meetings</h2><table><tr><th>#</th><th>Date</th><th>Mode</th><th>Discussed</th><th>Comments</th><th>Done</th><th>Progress</th></tr>`;
+    meetings.forEach((m, i) => html += `<tr class="click" data-i="${i}"><td>${i+1}</td><td>${esc(m.date)}</td><td>${esc(m.mode)}</td><td>${esc(m.ch)}</td><td>${esc(m.total)}</td><td>${esc(m.done)}</td><td>${bar(m.pct)}</td></tr>`);
+    html += `</table><p class="muted">Click a meeting to see its comments.</p></div>`;
+    html += `<div class="meet-tabs">${meetings.map((m,i) => `<button data-i="${i}">${esc(m.name)}</button>`).join('')}</div><div id="meet"></div>`;
+    el.innerHTML = meetings.length ? html : '<p>No meetings yet.</p>';
+    const show = i => {
+      const m = meetings[i];
+      el.querySelectorAll('.meet-tabs button').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
+      const rec = /^https?:/.test(m.rec) ? `<a href="${esc(m.rec)}" target="_blank" rel="noopener">${esc(m.rec)}</a>` : esc(m.rec);
+      let h = `<div class="card"><h2>${esc(m.name)}</h2><dl>
+        <dt>Date</dt><dd>${esc(m.date)}</dd><dt>How we met</dt><dd>${esc(m.mode)}</dd>
+        <dt>Supervisor(s)</dt><dd>${esc(m.sup)}</dd><dt>Discussed</dt><dd>${esc(m.ch)}</dd>
+        <dt>Recording</dt><dd>${rec}</dd><dt>Next meeting</dt><dd>${esc(m.next || 'Not set')}</dd>
+        <dt>Corrections due</dt><dd>${esc(m.due)}</dd><dt>Summary</dt><dd>${esc(m.summary)}</dd></dl></div>
+        <div class="card"><h2>Comments & corrections</h2>
+        <div class="filters"><select id="fst"><option value="">All statuses</option><option>To do</option><option>In progress</option><option>Done</option><option>Verified</option></select></div>
+        <table id="ctab"><tr><th>#</th><th>Supervisor's comment</th><th>Chapter / section</th><th>My correction</th><th>Status</th><th>Date done</th><th>SV remark</th></tr>`;
+      m.comments.forEach(c => h += `<tr data-s="${esc(c[5])}"><td>${esc(c[0])}</td><td>${esc(c[2])}${c[1] ? `<div class="muted">at ${esc(c[1])}</div>` : ''}</td><td>${esc(c[3])}</td><td>${esc(c[4])}</td><td>${pill(c[5])}</td><td>${esc(c[6])}</td><td>${esc(c[7])}</td></tr>`);
+      h += `</table></div>`;
+      document.getElementById('meet').innerHTML = h;
+      document.getElementById('fst').onchange = e => document.querySelectorAll('#ctab tr[data-s]').forEach(tr => tr.hidden = e.target.value && tr.dataset.s !== e.target.value);
+    };
+    el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { show(+x.dataset.i); document.getElementById('meet').scrollIntoView({ behavior:'smooth' }); });
+    if (meetings.length) show(meetings.length - 1);
+  } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+})();
+
+/* ---------- Literature matrix ---------- */
+(async () => {
+  const el = document.getElementById('lit');
+  try {
+    const wb = await load('Literature_Review_Matrix_Masterlist.xlsx');
+    const r = rows(wb.Sheets['Masterlist']);
+    const head = r[3] || [];
+    const data = r.slice(5).filter(x => x.some(v => String(v).trim()));
+    const col = name => head.findIndex(h => String(h).toLowerCase().includes(name));
+    const pick = [['Code', col('code')], ['Author', col('author')], ['Year', col('year')], ['Title', col('title')], ['Country', col('country')], ['Research design', col('design')], ['Theory', col('theory')]].filter(p => p[1] >= 0);
+    let h = `<div class="kpis"><div class="kpi"><b>${data.length}</b><span>Articles</span></div></div>
+      <div class="card"><h2>Masterlist</h2><div class="filters"><input id="q" placeholder="Search any field…" size="30"></div>
+      <table id="mtab"><tr>${pick.map(p => `<th>${esc(p[0])}</th>`).join('')}</tr>`;
+    data.forEach((d, i) => h += `<tr class="click" data-i="${i}" data-t="${esc(d.join(' ').toLowerCase())}">${pick.map(p => `<td>${esc(d[p[1]])}</td>`).join('')}</tr>`);
+    h += `</table><p class="muted">Click an article to see every column.</p></div><div id="art"></div>`;
+    el.innerHTML = h;
+    document.getElementById('q').oninput = e => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#mtab tr[data-t]').forEach(tr => tr.hidden = q && !tr.dataset.t.includes(q)); };
+    el.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => {
+      const d = data[+tr.dataset.i];
+      document.getElementById('art').innerHTML = `<div class="card"><h2>${esc(d[col('code')])} — ${esc(d[col('title')])}</h2><dl>${head.map((hh, j) => hh && d[j] ? `<dt>${esc(hh)}</dt><dd>${esc(d[j])}</dd>` : '').join('')}</dl></div>`;
+      document.getElementById('art').scrollIntoView({ behavior:'smooth' });
+    });
+  } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+})();
+</script>
+</body>
+</html>
