@@ -75,7 +75,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   const el = document.getElementById('sv');
   try {
     const wb = await load('supervision/Supervision_Log.xlsx');
-    const meetings = wb.SheetNames.filter(n => /^M\d+ /.test(n)).map(n => {
+    const meetings = wb.SheetNames.filter(n => !['Summary','How to use','Template','Lists'].includes(n)).map(n => {
       const r = rows(wb.Sheets[n]); const v = (row, col) => (r[row-1] || [])[col] || '';
       const comments = [];
       for (let i = 13; i <= 112; i++) { const c = r[i-1] || []; if (c[2]) comments.push(c); }

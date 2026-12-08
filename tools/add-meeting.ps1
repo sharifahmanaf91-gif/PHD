@@ -8,6 +8,8 @@ Usage:
 meeting.json (UTF-8):
 {
   "date": "2026-12-05",                       // required, yyyy-mm-dd
+  "label": "GOK",                             // optional: names the tab "<label> <date>" instead of M1, M2...
+                                              // (use for GOK, Proposal Defence and other events)
   "mode": "Online (Google Meet / Teams / Zoom)",
   "supervisors": "Main supervisor, co-supervisor",
   "chapters": "Chapter 2, conceptual framework",
@@ -38,15 +40,17 @@ $xl.Visible = $false; $xl.DisplayAlerts = $false
 try {
   $wb = $xl.Workbooks.Open($Workbook)
   $tpl = $wb.Worksheets.Item('Template'); $sum = $wb.Worksheets.Item('Summary')
+  $label = "$($m.label)".Trim()          # e.g. "GOK" or "Proposal Defence"; empty = ordinary meeting (M1, M2, ...)
   $n = 0; foreach ($s in $wb.Worksheets) { if ($s.Name -match '^M(\d+) ') { $n = [Math]::Max($n, [int]$Matches[1]) } }
   $n++
-  $name = "M$n " + $d.ToString('d MMM yyyy', [Globalization.CultureInfo]::InvariantCulture)
+  $dtxt = $d.ToString('d MMM yyyy', [Globalization.CultureInfo]::InvariantCulture)
+  $name = if ($label) { "$label $dtxt" } else { "M$n $dtxt" }
 
-  $tpl.Copy($tpl)                       # copy goes just before Template, so tabs stay M1, M2, ... Template
+  $tpl.Copy($tpl)                       # copy goes just before Template
   $ws = $wb.Worksheets.Item($tpl.Index - 1)
   $ws.Name = $name
-  $ws.Tab.Color = 2050080              # teal
-  $ws.Range('A1').Value2 = "SUPERVISION MEETING $n"
+  $ws.Tab.Color = if ($label) { 3381759 } else { 2050080 }   # orange for events, teal for meetings
+  $ws.Range('A1').Value2 = if ($label) { $label.ToUpper() } else { "SUPERVISION MEETING $n" }
   $ws.Range('C3').Formula = (DateFormula $m.date)
   SetText $ws.Range('C4') $m.mode
   SetText $ws.Range('C5') $m.supervisors
@@ -73,16 +77,24 @@ try {
   # Put all meeting tabs in date order (oldest = M1), renumber them, and rebuild the Summary list.
   # Corrections already typed into the tabs are kept; only tab names, titles and Summary rows change.
   if ("$($sum.Range('A13').Text)" -like 'No meetings yet*') { $sum.Range('A13').ClearContents() | Out-Null; $sum.Range('A13').Font.Italic = $false; $sum.Range('A13').Font.Color = 0 }
-  $meet = @(); foreach ($s in $wb.Worksheets) { if ($s.Name -match '^M(\d+) ') { $meet += [pscustomobject]@{ Sheet = $s; Date = [double]$s.Range('C3').Value2; Num = [int]$Matches[1] } } }
-  $meet = @($meet | Sort-Object Date, Num)
+  # Every tab except Summary / How to use / Template / Lists is an entry. "M<n> <date>" tabs are ordinary
+  # meetings and get renumbered; any other tab ("GOK 11 Jun 2026", "Proposal Defence 24 Nov 2026") keeps its label.
+  $skip = @('Summary', 'How to use', 'Template', 'Lists')
+  $meet = @(); $k = 0
+  foreach ($s in $wb.Worksheets) {
+    if ($skip -contains $s.Name) { continue }
+    $k++
+    $lab = if ($s.Name -match '^M\d+ ') { '' } else { ($s.Name -replace '\s+\d{1,2} \w{3} \d{4}$', '') }
+    $meet += [pscustomobject]@{ Sheet = $s; Date = [double]$s.Range('C3').Value2; Ord = $k; Label = $lab }
+  }
+  $meet = @($meet | Sort-Object Date, Ord)
   $i = 0; foreach ($x in $meet) { $i++; $x.Sheet.Name = "tmp_sort_$i" }   # avoid name clashes while renaming
-  $i = 0
+  $mi = 0
   foreach ($x in $meet) {
-    $i++
     $x.Sheet.Move($tpl)                                   # each goes just before Template, so tabs end in date order
-    $dd = [datetime]::FromOADate($x.Date)
-    $x.Sheet.Name = "M$i " + $dd.ToString('d MMM yyyy', [Globalization.CultureInfo]::InvariantCulture)
-    $x.Sheet.Range('A1').Value2 = "SUPERVISION MEETING $i"
+    $dd = [datetime]::FromOADate($x.Date).ToString('d MMM yyyy', [Globalization.CultureInfo]::InvariantCulture)
+    if ($x.Label) { $x.Sheet.Name = "$($x.Label) $dd" }
+    else { $mi++; $x.Sheet.Name = "M$mi $dd"; $x.Sheet.Range('A1').Value2 = "SUPERVISION MEETING $mi" }
   }
   $last = 13; while ("$($sum.Cells.Item($last, 2).Formula)" -ne '') { $last++ }
   if ($last -gt 13) { $sum.Range("A13:J$($last - 1)").ClearContents() | Out-Null }
