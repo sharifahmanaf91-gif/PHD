@@ -82,41 +82,23 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
       return { name:n, date:v(3,2), mode:v(4,2), sup:v(5,2), ch:v(6,2), rec:v(7,2), next:v(8,2), due:v(9,2), summary:v(10,2),
                total:v(3,10), done:v(4,10), ver:v(5,10), pct:v(6,10), comments };
     });
-    const sum = rows(wb.Sheets['Summary']);
-    const k = (sum[9] || []);
-    const all = meetings.flatMap(m => m.comments);
-    const nDone = all.filter(c => c[5] === 'Done' || c[5] === 'Verified').length;
-    const nVer = all.filter(c => c[5] === 'Verified').length;
-    const pct = all.length ? Math.round(nDone / all.length * 100) + '%' : '0%';
-    const next = [...meetings].reverse().find(m => m.next)?.next || 'Not set';
-    let html = `<div class="kpis">
-      <div class="kpi"><b>${meetings.length}</b><span>Meetings</span></div>
-      <div class="kpi"><b>${all.length}</b><span>Comments</span></div>
-      <div class="kpi"><b>${nDone}</b><span>Done</span></div>
-      <div class="kpi"><b>${nVer}</b><span>Verified by SV</span></div>
-      <div class="kpi"><b>${pct}</b><span>Progress</span></div>
-      <div class="kpi"><b style="font-size:17px">${esc(next)}</b><span>Next meeting</span></div></div>`;
-    html += `<div class="card"><h2>All meetings</h2><table><tr><th>#</th><th>Date</th><th>Mode</th><th>Discussed</th><th>Comments</th><th>Done</th><th>Progress</th></tr>`;
-    meetings.forEach((m, i) => html += `<tr class="click" data-i="${i}"><td>${i+1}</td><td>${esc(m.date)}</td><td>${esc(m.mode)}</td><td>${esc(m.ch)}</td><td>${esc(m.total)}</td><td>${esc(m.done)}</td><td>${bar(m.pct)}</td></tr>`);
-    html += `</table><p class="muted">Click a meeting to see its comments.</p></div>`;
+    let html = `<div class="card"><h2>Supervision meetings</h2><table><tr><th>#</th><th>Date</th><th>Mode</th><th>Discussed</th><th>Who was involved</th></tr>`;
+    meetings.forEach((m, i) => html += `<tr class="click" data-i="${i}"><td>${i+1}</td><td style="white-space:nowrap">${esc(m.date)}</td><td>${esc(m.mode)}</td><td>${esc(m.ch)}</td><td>${esc(m.sup)}</td></tr>`);
+    html += `</table><p class="muted">Click a meeting to see what was discussed.</p></div>`;
     html += `<div class="meet-tabs">${meetings.map((m,i) => `<button data-i="${i}">${esc(m.name)}</button>`).join('')}</div><div id="meet"></div>`;
     el.innerHTML = meetings.length ? html : '<p>No meetings yet.</p>';
     const show = i => {
       const m = meetings[i];
       el.querySelectorAll('.meet-tabs button').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
-      const rec = /^https?:/.test(m.rec) ? `<a href="${esc(m.rec)}" target="_blank" rel="noopener">${esc(m.rec)}</a>` : esc(m.rec);
       let h = `<div class="card"><h2>${esc(m.name)}</h2><dl>
-        <dt>Date</dt><dd>${esc(m.date)}</dd><dt>How we met</dt><dd>${esc(m.mode)}</dd>
-        <dt>Supervisor(s)</dt><dd>${esc(m.sup)}</dd><dt>Discussed</dt><dd>${esc(m.ch)}</dd>
-        <dt>Recording</dt><dd>${rec}</dd><dt>Next meeting</dt><dd>${esc(m.next || 'Not set')}</dd>
-        <dt>Corrections due</dt><dd>${esc(m.due)}</dd><dt>Summary</dt><dd>${esc(m.summary)}</dd></dl></div>
-        <div class="card"><h2>Comments & corrections</h2>
-        <div class="filters"><select id="fst"><option value="">All statuses</option><option>To do</option><option>In progress</option><option>Done</option><option>Verified</option></select></div>
-        <table id="ctab"><tr><th>#</th><th>Supervisor's comment</th><th>Chapter / section</th><th>My correction</th><th>Status</th><th>Date done</th><th>SV remark</th></tr>`;
-      m.comments.forEach(c => h += `<tr data-s="${esc(c[5])}"><td>${esc(c[0])}</td><td>${esc(c[2])}${c[1] ? `<div class="muted">at ${esc(c[1])}</div>` : ''}</td><td>${esc(c[3])}</td><td>${esc(c[4])}</td><td>${pill(c[5])}</td><td>${esc(c[6])}</td><td>${esc(c[7])}</td></tr>`);
+        <dt>Date</dt><dd>${esc(m.date)}</dd><dt>Mode</dt><dd>${esc(m.mode)}</dd>
+        <dt>Who was involved</dt><dd>${esc(m.sup)}</dd><dt>Discussed</dt><dd>${esc(m.ch)}</dd>
+        <dt>Summary</dt><dd>${esc(m.summary)}</dd></dl></div>
+        <div class="card"><h2>What was discussed</h2>
+        <table id="ctab"><tr><th>#</th><th>Supervisor's comment</th><th>Chapter / section</th></tr>`;
+      m.comments.forEach(c => h += `<tr><td>${esc(c[0])}</td><td>${esc(c[2])}</td><td>${esc(c[3])}</td></tr>`);
       h += `</table></div>`;
       document.getElementById('meet').innerHTML = h;
-      document.getElementById('fst').onchange = e => document.querySelectorAll('#ctab tr[data-s]').forEach(tr => tr.hidden = e.target.value && tr.dataset.s !== e.target.value);
     };
     el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { show(+x.dataset.i); document.getElementById('meet').scrollIntoView({ behavior:'smooth' }); });
     if (meetings.length) show(meetings.length - 1);
