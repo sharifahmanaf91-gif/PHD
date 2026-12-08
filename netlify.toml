@@ -1,0 +1,11 @@
+# Netlify: plain static site, nothing to build.
+# index.html reads the Excel files in this repo, so every push updates the site.
+[build]
+  publish = "."
+  command = ""
+
+# Always fetch the latest Excel files.
+[[headers]]
+  for = "/*.xlsx"
+  [headers.values]
+    Cache-Control = "no-cache"
