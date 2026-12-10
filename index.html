@@ -39,6 +39,20 @@
   .filters { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
   .filters input, .filters select { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; }
   a { color:var(--teal2); }
+  .s-grey { background:#eceff2; color:#505a64; }
+  .gantt { min-width:760px; }
+  .g-row { display:flex; align-items:center; border-bottom:1px solid #eef1f4; min-height:30px; }
+  .g-name { flex:0 0 270px; padding:4px 10px 4px 0; font-size:13px; }
+  .g-track { position:relative; flex:1; height:30px; background:repeating-linear-gradient(90deg, transparent 0, transparent calc(100%/12 - 1px), #e6ebf0 calc(100%/12 - 1px), #e6ebf0 calc(100%/12)); }
+  .g-head .g-track { background:none; height:24px; }
+  .g-head span { position:absolute; top:3px; text-align:center; font-size:12px; font-weight:600; color:#fff; background:var(--teal); border-left:2px solid #fff; padding:2px 0; }
+  .g-months span { background:#eef3f8; color:#34495e; font-weight:500; font-size:11px; border-left:1px solid #fff; }
+  .g-bar { position:absolute; top:8px; height:14px; border-radius:7px; }
+  .g-bar.main, .lg.main { background:#118089; } .g-bar.cont, .lg.cont { background:#2e6268; } .g-bar.done, .lg.done { background:#3a9d5d; }
+  .g-ms, .lg.ms { position:absolute; top:7px; width:16px; height:16px; background:#fbb03b; transform:rotate(45deg); border:1px solid #c98410; }
+  .g-today { position:absolute; top:0; bottom:0; width:2px; background:#e8590c; }
+  .lg { display:inline-block; width:22px; height:10px; border-radius:5px; vertical-align:middle; }
+  .lg.ms { position:static; width:10px; height:10px; border-radius:0; } .lg.today { width:3px; height:14px; background:#e8590c; border-radius:0; }
   .err { background:#fde2e1; color:#9b1c1c; padding:12px; border-radius:8px; }
   @media (max-width:640px) { dl { grid-template-columns:1fr; } main { padding:12px; } }
 </style>
@@ -47,10 +61,13 @@
 <header>
   <h1>PhD workspace</h1>
   <p>Read live from the Excel files in this repository. To change anything, edit the Excel files.</p>
-  <nav><button data-v="sv" class="on">Supervision log</button><button data-v="lit">Literature matrix</button></nav>
+  <nav><button data-v="sv" class="on">Supervision log</button><button data-v="gantt">Research progress</button><button data-v="pub">Publications</button><button data-v="conf">Conferences</button><button data-v="lit">Literature matrix</button></nav>
 </header>
 <main>
   <section id="sv"><p class="muted">Loading…</p></section>
+  <section id="gantt" hidden><p class="muted">Loading…</p></section>
+  <section id="pub" hidden><p class="muted">Loading…</p></section>
+  <section id="conf" hidden><p class="muted">Loading…</p></section>
   <section id="lit" hidden><p class="muted">Loading…</p></section>
 </main>
 <script>
@@ -66,9 +83,78 @@ const rows = ws => XLSX.utils.sheet_to_json(ws, { header:1, raw:false, defval:''
 
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
-  document.getElementById('sv').hidden = b.dataset.v !== 'sv';
-  document.getElementById('lit').hidden = b.dataset.v !== 'lit';
+  document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== b.dataset.v);
 });
+
+/* ---------- Progress tracker (Gantt, publications, conferences) ---------- */
+const STATUS_CLS = { 'Completed':'s-done','Published':'s-done','Accepted':'s-done','Presented':'s-done',
+  'In progress':'s-prog','First correction':'s-prog','Second correction':'s-prog','Abstract submitted':'s-prog','Abstract in preparation':'s-prog',
+  'Under review':'s-ver','Submitted':'s-ver','Resubmitted':'s-ver','Registered':'s-ver','Abstract accepted':'s-ver',
+  'Delayed':'s-todo','Rejected':'s-todo','Not going':'s-todo' };
+const spill = s => s ? `<span class="pill ${STATUS_CLS[s] || 's-grey'}">${esc(s)}</span>` : '';
+const xdate = v => { if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); return new Date(d.y, d.m - 1, d.d); } const d = new Date(v); return isNaN(d) ? null : d; };
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmt = d => d ? `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}` : '';
+function sheetTable(ws) {   // header on row 3, data from row 4
+  const all = XLSX.utils.sheet_to_json(ws, { header:1, raw:false, defval:'' });
+  const head = all[2] || [];
+  return { head, data: all.slice(3).filter(r => r.slice(1).some(v => String(v).trim())) };
+}
+function simpleTable(t, statusCol) {
+  if (!t.data.length) return '<p class="muted">Nothing here yet.</p>';
+  const keep = t.head.map((h, j) => h && t.data.some(r => String(r[j]).trim()) ? j : -1).filter(j => j >= 0);
+  return `<table><tr>${keep.map(j => `<th>${esc(t.head[j])}</th>`).join('')}</tr>${t.data.map(r =>
+    `<tr>${keep.map(j => `<td>${j === statusCol ? spill(r[j]) : esc(r[j])}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+(async () => {
+  const ids = ['gantt','pub','conf'];
+  try {
+    const wb = await load('progress/PhD_Progress_Tracker.xlsx');
+    /* Gantt */
+    const raw = XLSX.utils.sheet_to_json(wb.Sheets['Research progress'], { header:1, raw:true, defval:'' }).slice(3).filter(r => r[1]);
+    const acts = raw.map(r => ({ no:r[0], name:r[1], s:xdate(r[2]), e:xdate(r[3]), type:r[4], st:r[5], pct: r[6] === '' ? '' : Math.round(r[6] * 100) + '%', note:r[7] }));
+    const s0 = new Date(2026, 2, 1), months = 36, now = new Date();
+    const mi = d => (d.getFullYear() - s0.getFullYear()) * 12 + d.getMonth() - s0.getMonth() + (d.getDate() - 1) / 31;
+    const pos = d => Math.max(0, Math.min(100, mi(d) / months * 100));
+    const done = acts.filter(a => a.st === 'Completed').length;
+    const cur = acts.filter(a => a.st === 'In progress').map(a => a.name);
+    let g = `<div class="kpis"><div class="kpi"><b>${done}/${acts.length}</b><span>Activities completed</span></div>
+      <div class="kpi"><b>${cur.length}</b><span>In progress now</span></div>
+      <div class="kpi"><b>${fmt(acts.length ? acts[acts.length-1].e : null) || '–'}</b><span>Planned thesis completion</span></div></div>
+      <div class="card"><h2>Gantt chart (Mar 2026 – Feb 2029)</h2><div class="gantt">
+      <div class="g-row g-head"><div class="g-name"></div><div class="g-track">${[0,12,24].map((m,i) => `<span style="left:${m/months*100}%;width:${100/3}%">Year ${i+1} (${2026+i}/${String(27+i)})</span>`).join('')}</div></div>
+      <div class="g-row g-head"><div class="g-name"></div><div class="g-track g-months">${Array.from({length:months}, (_, m) => `<span style="left:${m/months*100}%;width:${100/months}%">${MON[(2+m)%12][0]}</span>`).join('')}</div></div>`;
+    const todayPct = pos(now);
+    acts.forEach(a => {
+      if (!a.s || !a.e) return;
+      const l = pos(a.s), w = Math.max(pos(new Date(a.e.getFullYear(), a.e.getMonth(), a.e.getDate() + 1)) - l, 1.2);
+      const cls = a.st === 'Completed' ? 'done' : a.type === 'Continuous activity' ? 'cont' : 'main';
+      const bar = a.type === 'Milestone' && +a.s === +a.e ? `<i class="g-ms" style="left:calc(${l}% - 8px)"></i>`
+        : `<i class="g-bar ${cls}" style="left:${l}%;width:${w}%"></i>${a.type === 'Milestone' ? `<i class="g-ms" style="left:calc(${pos(a.e)}% - 8px)"></i>` : ''}`;
+      g += `<div class="g-row" title="${esc(a.name)}: ${fmt(a.s)} – ${fmt(a.e)}${a.note ? '\n' + esc(a.note) : ''}"><div class="g-name">${esc(a.name)}</div><div class="g-track">${bar}<b class="g-today" style="left:${todayPct}%"></b></div></div>`;
+    });
+    g += `</div><p class="muted"><span class="lg done"></span> Completed &nbsp; <span class="lg main"></span> Main activity &nbsp; <span class="lg cont"></span> Continuous activity &nbsp; <span class="lg ms"></span> Milestone &nbsp; <span class="lg today"></span> Today</p></div>
+      <div class="card"><h2>Activities</h2><table><tr><th>#</th><th>Activity</th><th>Planned</th><th>Status</th><th>% done</th><th>Notes</th></tr>${acts.map(a =>
+        `<tr><td>${esc(a.no)}</td><td>${esc(a.name)}</td><td style="white-space:nowrap">${fmt(a.s)}${+a.s !== +a.e ? ' – ' + fmt(a.e) : ''}</td><td>${spill(a.st)}</td><td>${a.pct ? bar(a.pct) : ''}</td><td>${esc(a.note)}</td></tr>`).join('')}</table></div>`;
+    document.getElementById('gantt').innerHTML = g;
+    /* Publications */
+    const pub = sheetTable(wb.Sheets['Publications']);
+    const pst = pub.head.findIndex(h => h === 'Status');
+    const count = s => pub.data.filter(r => s.includes(r[pst])).length;
+    document.getElementById('pub').innerHTML = `<div class="kpis"><div class="kpi"><b>${pub.data.length}</b><span>Papers tracked</span></div>
+      <div class="kpi"><b>${count(['Submitted','Under review','Resubmitted'])}</b><span>Submitted / under review</span></div>
+      <div class="kpi"><b>${count(['First correction','Second correction'])}</b><span>In correction</span></div>
+      <div class="kpi"><b>${count(['Accepted','Published'])}</b><span>Accepted / published</span></div></div>
+      <div class="card"><h2>Publications</h2>${simpleTable(pub, pst)}
+      <p class="muted">Status steps: Planned → Drafting → With SV for review → Submitted → Under review → First correction → Second correction → Resubmitted → Accepted → Published.</p></div>`;
+    /* Conferences */
+    const att = sheetTable(wb.Sheets['Conferences attended']), plan = sheetTable(wb.Sheets['Conference plan']);
+    document.getElementById('conf').innerHTML = `<div class="kpis"><div class="kpi"><b>${att.data.length}</b><span>Conferences attended</span></div>
+      <div class="kpi"><b>${plan.data.length}</b><span>Planned</span></div></div>
+      <div class="card"><h2>Plan for next conferences</h2>${simpleTable(plan, plan.head.findIndex(h => h === 'Status'))}</div>
+      <div class="card"><h2>Conferences attended</h2>${simpleTable(att, -1)}</div>`;
+  } catch (e) { ids.forEach(id => document.getElementById(id).innerHTML = `<div class="err">${esc(e.message)}</div>`); }
+})();
 
 /* ---------- Supervision log ---------- */
 (async () => {
