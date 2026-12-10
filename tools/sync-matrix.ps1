@@ -34,11 +34,21 @@ $FirstRow = 6
 
 $Workbook = (Resolve-Path $Workbook).Path
 $docs = @()
-foreach ($f in Get-ChildItem -Path $JsonDir -Filter *.json -Recurse) {
-  $j = Get-Content -Raw -Encoding UTF8 $f.FullName | ConvertFrom-Json
+function Add-Doc($j, $src) {
   if ($j.PSObject.Properties.Name -contains 'data' -and -not ($j.PSObject.Properties.Name -contains 'fields')) { $j = $j.data }
-  if (-not $j.fields) { Write-Warning "Skipping $($f.Name): no fields"; continue }
-  $docs += $j
+  if (-not $j.fields) { Write-Warning "Skipping $($src): no fields"; return }
+  $script:docs += $j
+}
+foreach ($f in Get-ChildItem -Path $JsonDir -Filter *.json -Recurse) {
+  Add-Doc (Get-Content -Raw -Encoding UTF8 $f.FullName | ConvertFrom-Json) $f.Name
+}
+# .jsonl: one article document per line (as listed by the page's database)
+foreach ($f in Get-ChildItem -Path $JsonDir -Filter *.jsonl -Recurse) {
+  $n = 0
+  foreach ($line in [IO.File]::ReadAllLines($f.FullName, [Text.Encoding]::UTF8)) {
+    $n++; if ($line.Trim() -eq '') { continue }
+    Add-Doc ($line | ConvertFrom-Json) "$($f.Name) line $n"
+  }
 }
 $docs = @($docs | Sort-Object { [double]($_.addedAt) })
 
